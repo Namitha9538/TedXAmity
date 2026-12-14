@@ -48,7 +48,8 @@ def build_ticket_html(row: dict, event: dict) -> str:
     name = row.get("name", "Participant")
     uid = row.get("uid", "")
     qr_url = row.get("qr_ticket_url", "")
-    seat = row.get("seat_number") or "To be allotted"
+    raw_seat = row.get("seat_number")
+    seat = "Confirmed (General Seating)" if raw_seat == "ALLOTTED" else (raw_seat or "Confirmed upon entry")
     category = (row.get("participant_category") or "General").upper()
 
     event_title = event.get("title") or "TEDxAmityUniversityBengaluru"

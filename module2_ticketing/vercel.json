@@ -1,0 +1,13 @@
+{
+  "functions": {
+    "webhook_listener.py": {
+      "maxDuration": 30
+    }
+  },
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "webhook_listener.py"
+    }
+  ]
+}

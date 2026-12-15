@@ -1,5 +1,13 @@
 {
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/api/webhook_listener.py" }
+  "functions": {
+    "api/webhook_listener.py": {
+      "maxDuration": 30
+    }
+  },
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "api/webhook_listener.py"
+    }
   ]
 }

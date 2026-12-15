@@ -2,7 +2,7 @@ import os
 from fastapi import APIRouter, Header, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
-from send_qr_tickets import get_supabase, send_single_ticket
+from send_qr_tickets import get_supabase
 
 router = APIRouter()
 
@@ -18,7 +18,6 @@ def verify_admin(key: str | None) -> None:
 class SeatAssignRequest(BaseModel):
     registration_id: str
     seat_number: str | None = None
-    resend_ticket_email: bool = False
 
 
 @router.get("/api/admin/seating")
@@ -79,25 +78,16 @@ def assign_or_clear_seat(
                 detail=f"Seat {clean_seat} is already allotted to {holder.get('name')} ({holder.get('uid')})",
             )
 
-    update_fields: dict = {"seat_number": clean_seat}
-    if body.resend_ticket_email and clean_seat:
-        update_fields["email_sent"] = False
-
     updated = (
         supabase.table("registrations")
-        .update(update_fields)
+        .update({"seat_number": clean_seat})
         .eq("id", body.registration_id)
         .execute()
     )
     if not updated.data:
         raise HTTPException(status_code=404, detail="Registration record not found")
 
-    record = updated.data[0]
-    emailed = False
-    if body.resend_ticket_email and clean_seat:
-        emailed = send_single_ticket(record)
-
-    return {"status": "updated", "seat_number": clean_seat, "emailed": emailed}
+    return {"status": "updated", "seat_number": clean_seat}
 
 
 @router.get("/admin/seating", response_class=HTMLResponse)
@@ -163,7 +153,7 @@ def admin_seating_dashboard():
   <div id="app" class="container hidden">
     <div class="stats">
       <div class="stat-card"><div class="stat-label">Total Registered</div><div class="stat-val" id="sTotal">0</div></div>
-      <div class="stat-card"><div class="stat-label">Seats Allotted</div><div class="stat-val" style="color:var(--red);" id="sAllotted">0</div></div>
+      <div class="stat-card"><div class="stat-label">Seats Taken</div><div class="stat-val" style="color:var(--red);" id="sAllotted">0</div></div>
       <div class="stat-card"><div class="stat-label">Seats Available (450)</div><div class="stat-val" style="color:var(--blue);" id="sRemaining">450</div></div>
       <div class="stat-card"><div class="stat-label">Unassigned</div><div class="stat-val" style="color:var(--amber);" id="sUnassigned">0</div></div>
       <div class="stat-card"><div class="stat-label">Checked In (Gate)</div><div class="stat-val" style="color:var(--green);" id="sChecked">0</div></div>
@@ -175,7 +165,7 @@ def admin_seating_dashboard():
         <div id="auditorium"></div>
         <div class="legend">
           <span><i class="dot" style="background:#141414;border:1px solid #333;"></i>Available (450 Total)</span>
-          <span><i class="dot" style="background:var(--red);"></i>Allotted</span>
+          <span><i class="dot" style="background:var(--red);"></i>Seat Taken</span>
           <span><i class="dot" style="background:var(--green);"></i>Checked In at Gate</span>
         </div>
       </div>
@@ -186,9 +176,6 @@ def admin_seating_dashboard():
         <div id="holderInfo" style="font-size:13px;margin-bottom:10px;"></div>
         <label style="font-size:12px;color:var(--muted);">Assign Registered Attendee</label>
         <select id="attendeeSelect"></select>
-        <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#ccc;margin-top:10px;">
-          <input type="checkbox" id="resendChk" style="width:auto;margin:0;" /> Send updated seat pass email via Resend
-        </label>
         <button class="primary" onclick="saveSeat()">Confirm Seat Allotment</button>
         <button class="secondary" onclick="clearSeat()">Clear / Unassign Seat</button>
         <p id="actionMsg" style="font-size:12px;margin-top:10px;"></p>
@@ -311,7 +298,7 @@ async function saveSeat() {
   const res = await fetch("/api/admin/seating/assign", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-admin-key": adminKey },
-    body: JSON.stringify({ registration_id: regId, seat_number: selectedSeat, resend_ticket_email: document.getElementById("resendChk").checked })
+    body: JSON.stringify({ registration_id: regId, seat_number: selectedSeat })
   });
   const out = await res.json();
   document.getElementById("actionMsg").textContent = res.ok ? `Allotted ${selectedSeat} successfully.` : (out.detail || "Error");
@@ -325,7 +312,7 @@ async function clearSeat() {
   const res = await fetch("/api/admin/seating/assign", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-admin-key": adminKey },
-    body: JSON.stringify({ registration_id: holder.id, seat_number: null, resend_ticket_email: false })
+    body: JSON.stringify({ registration_id: holder.id, seat_number: null })
   });
   document.getElementById("actionMsg").textContent = res.ok ? `Cleared ${selectedSeat}.` : "Failed to clear seat.";
   await refreshData();

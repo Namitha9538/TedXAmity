@@ -5,12 +5,10 @@ from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-# 1. Add module2_ticketing/ to sys.path FIRST
 MODULE_DIR = Path(__file__).resolve().parents[1]
 if str(MODULE_DIR) not in sys.path:
     sys.path.insert(0, str(MODULE_DIR))
 
-# 2. Now import your local modules cleanly
 from send_qr_tickets import get_supabase, is_payment_confirmed, send_single_ticket
 from seating_admin import router as seating_router
 
@@ -18,22 +16,11 @@ app = FastAPI(title="TEDx Module 2 Ticketing & Gate Check-In")
 app.include_router(seating_router)
 
 WEBHOOK_SECRET = os.getenv("SUPABASE_WEBHOOK_SECRET", "")
+
+
 @app.get("/")
 def root_redirect():
     return RedirectResponse(url="/admin/seating")
-
-MODULE_DIR = Path(__file__).resolve().parents[1]
-if str(MODULE_DIR) not in sys.path:
-    sys.path.insert(0, str(MODULE_DIR))
-
-from send_qr_tickets import get_supabase, is_payment_confirmed, send_single_ticket
-
-app = FastAPI(title="TEDx Module 2 Ticketing & Gate Check-In")
-from seating_admin import router as seating_router
-
-app.include_router(seating_router)
-
-WEBHOOK_SECRET = os.getenv("SUPABASE_WEBHOOK_SECRET", "")
 
 
 @app.get("/health")

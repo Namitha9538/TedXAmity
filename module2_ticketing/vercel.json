@@ -1,9 +1,4 @@
 {
-  "functions": {
-    "api/webhook_listener.py": {
-      "runtime": "@vercel/python"
-    }
-  },
   "rewrites": [
     { "source": "/(.*)", "destination": "/api/webhook_listener.py" }
   ]

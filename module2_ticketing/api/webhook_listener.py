@@ -41,8 +41,8 @@ def handle_supabase_registration(
     if record.get("email_sent") is True:
         return {"status": "ignored", "reason": "already_sent"}
 
-    if not record.get("email") or not record.get("uid"):
-        return {"status": "ignored", "reason": "missing_email_or_uid"}
+    if not record.get("email"):
+        return {"status": "ignored", "reason": "missing_email"}
 
     if not is_payment_confirmed(record):
         return {"status": "ignored", "reason": "payment_pending"}

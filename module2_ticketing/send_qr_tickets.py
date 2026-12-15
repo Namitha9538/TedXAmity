@@ -33,6 +33,35 @@ def get_supabase() -> Client:
     return create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 
 
+def generate_sequential_uid(supabase: Client, prefix: str = "TEDX2026") -> str:
+    """
+    Generates a zero-padded sequential UID (e.g., TEDX2026-0001, TEDX2026-0002)
+    when a registration row is created outside Nikhil's frontend form without a UID.
+    """
+    res = supabase.table("registrations").select("id", count="exact", head=True).execute()
+    next_num = (res.count or 0) + 1
+    return f"{prefix}-{next_num:04d}"
+
+
+def ensure_row_uid(supabase: Client, record: dict) -> str:
+    """
+    Returns Nikhil's existing UID if present; otherwise generates and persists
+    a sequential UID on the row so emails and gate check-in always have one.
+    """
+    existing = (record.get("uid") or "").strip()
+    if existing:
+        return existing
+
+    row_id = record.get("id")
+    if not row_id:
+        return ""
+
+    new_uid = generate_sequential_uid(supabase)
+    supabase.table("registrations").update({"uid": new_uid}).eq("id", row_id).execute()
+    record["uid"] = new_uid
+    return new_uid
+
+
 def is_payment_confirmed(record: dict) -> bool:
     """
     Matches Nikhil's public.registrations schema without touching backend/server.py:
@@ -237,16 +266,18 @@ def build_tedx_ticket_html(person: dict, event: dict) -> str:
 
 def send_single_ticket(record: dict) -> bool:
     row_id = record.get("id")
-    uid = (record.get("uid") or "").strip()
     recipient = (record.get("email") or "").strip()
 
-    if not row_id or not uid or not recipient:
+    if not row_id or not recipient:
         return False
 
     if not is_payment_confirmed(record):
         return False
 
     supabase = get_supabase()
+    uid = ensure_row_uid(supabase, record)
+    if not uid:
+        return False
 
     # Atomically claim row so concurrent Insert/Update webhooks never double-send
     claim = (

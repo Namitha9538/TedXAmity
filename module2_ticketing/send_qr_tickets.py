@@ -35,13 +35,14 @@ def get_supabase() -> Client:
 
 def is_payment_confirmed(record: dict) -> bool:
     """
-    Allow email dispatch only after payment is confirmed:
-    - If payment_status exists on the row, require a paid/confirmed status.
-    - Also accept rows where qr_ticket_url is populated by the post-payment flow.
+    Matches Nikhil's public.registrations schema without touching backend/server.py:
+    - Nikhil inserts rows with status='pending'.
+    - Trigger the QR ticket email once status is updated to approved/confirmed/verified/paid
+      (or if payment_status is confirmed).
     """
-    status = str(record.get("payment_status") or "").strip().lower()
+    status = str(record.get("status") or record.get("payment_status") or "").strip().lower()
     if status:
-        return status in {"paid", "completed", "success", "captured", "confirmed"}
+        return status in {"approved", "confirmed", "verified", "paid", "completed", "success"}
     return bool(str(record.get("qr_ticket_url") or "").strip())
 
 

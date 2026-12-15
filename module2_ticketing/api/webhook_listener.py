@@ -1,6 +1,14 @@
 import os
+import sys
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from fastapi import FastAPI, Header, HTTPException
-from module2_ticketing.send_qr_tickets import send_single_ticket
+
+try:
+    from module2_ticketing.send_qr_tickets import send_single_ticket
+except ImportError:
+    from send_qr_tickets import send_single_ticket
 
 app = FastAPI(title="TEDx Module 2 QR Ticket Email Webhook")
 

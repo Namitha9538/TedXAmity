@@ -58,7 +58,7 @@ def handle_supabase_registration(
 def auditorium_gate_checkin(uid: str):
     """
     Live auditorium entrance scanner endpoint.
-    Scanning the attendee's email QR marks them Present in Supabase.
+    Scanning the attendee's email QR marks them Present in Supabase without exposing seat numbers.
     """
     clean_uid = uid.strip()
     supabase = get_supabase()
@@ -85,7 +85,6 @@ def auditorium_gate_checkin(uid: str):
 
     name = person.get("name") or "Attendee"
     category = (person.get("participant_category") or "Participant").upper()
-    seat = (person.get("seat_number") or "General Seating").upper()
 
     if person.get("checked_in") is True:
         prev_time = person.get("checked_in_at") or "earlier"
@@ -97,7 +96,6 @@ def auditorium_gate_checkin(uid: str):
                 <h1 style="color:#F59E0B;margin:0 0 12px;">ALREADY CHECKED IN</h1>
                 <p style="font-size:18px;margin:6px 0;"><strong>{name}</strong></p>
                 <p style="color:#ccc;margin:4px 0;">UID: {clean_uid} • {category}</p>
-                <p style="color:#ccc;margin:4px 0;">Seat: <strong>{seat}</strong></p>
                 <p style="color:#F59E0B;font-size:13px;margin-top:14px;">First scanned at: {prev_time}</p>
               </div>
             </body>""",
@@ -117,7 +115,6 @@ def auditorium_gate_checkin(uid: str):
             <h1 style="color:#22C55E;margin:0 0 12px;">PRESENT • VERIFIED</h1>
             <p style="font-size:20px;margin:6px 0;"><strong>{name}</strong></p>
             <p style="color:#ccc;margin:4px 0;">UID: {clean_uid} • {category}</p>
-            <p style="color:#fff;font-size:16px;margin:10px 0;">Seat Allotment: <strong>{seat}</strong></p>
             <p style="color:#888;font-size:12px;margin-top:14px;">Checked in at {now_iso}</p>
           </div>
         </body>""",

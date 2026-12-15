@@ -105,13 +105,6 @@ def build_tedx_ticket_html(person: dict, event: dict) -> str:
     uid = (person.get("uid") or "").strip()
     category = (person.get("participant_category") or "Participant").upper()
 
-    raw_seat = (person.get("seat_number") or "").strip()
-    seat_display = (
-        f"ALLOTTED: {raw_seat.upper()}"
-        if raw_seat
-        else "General Seating (First-Come, First-Served)"
-    )
-
     return f"""<!DOCTYPE html>
 <html>
 <head>
@@ -170,7 +163,7 @@ def build_tedx_ticket_html(person: dict, event: dict) -> str:
                 <tr>
                   <td style="padding:16px 20px;">
                     <div style="font-size:12px; text-transform:uppercase; letter-spacing:1.2px; color:#E62B1E; font-weight:700; margin-bottom:10px;">
-                      Event &amp; Seating Details
+                      Event Details
                     </div>
                     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px; line-height:1.6;">
                       <tr>
@@ -192,10 +185,6 @@ def build_tedx_ticket_html(person: dict, event: dict) -> str:
                       <tr>
                         <td style="padding:4px 0; color:#888888;">Event Time:</td>
                         <td style="padding:4px 0; color:#ffffff; font-weight:600;">{event['event_time']}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding:4px 0; color:#888888;">Seat Allotment:</td>
-                        <td style="padding:4px 0; color:#ffffff; font-weight:700;">{seat_display}</td>
                       </tr>
                     </table>
                   </td>

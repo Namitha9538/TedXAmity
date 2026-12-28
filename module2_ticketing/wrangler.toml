@@ -1,0 +1,12 @@
+name = "tedxamity-module2-ticketing"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+EVENT_ID = "537f4fae-882f-4d94-b0a9-9626bd40b047"
+RESEND_FROM_EMAIL = "onboarding@resend.dev"
+TICKETING_BASE_URL = "https://tedxamity-module2-ticketing.workers.dev"
+
+# Automatically retry unsent approved emails every day after Resend's UTC daily reset
+[triggers]
+crons = ["0 1 * * *"]

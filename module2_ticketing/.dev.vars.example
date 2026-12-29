@@ -1,0 +1,6 @@
+SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=replace-me
+RESEND_API_KEY=re_xxxxxxxxx
+RESEND_FROM_EMAIL=TEDxAmity <tickets@your-verified-domain.example>
+WEBHOOK_SECRET=replace-me
+ADMIN_SEATING_KEY=replace-me

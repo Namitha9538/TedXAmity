@@ -88,3 +88,4 @@ android-sdk/ frontend/node_modules/.cache/default-development/0.pack
 # Checked-in templates contain names only; never real credentials.
 !backend/.env.example
 frontend/build/
+module2_ticketing/.wrangler/

@@ -62,6 +62,7 @@ function buildQrAttachment(reg) {
   return {
     filename: `ticket-${reg.uid}.gif`,
     content: dataUrl.slice(separator + 1),
+    content_type: "image/gif",
     content_id: "ticket-qr",
   };
 }

@@ -1,4 +1,4 @@
-import qrcode from "qrcode-generator";
+import { qrcode } from "qrcode-generator";
 
 /**
  * TEDxAmityUniversityBengaluru — Module 2 Cloudflare Worker

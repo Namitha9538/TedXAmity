@@ -47,7 +47,8 @@ function buildQrPayload(reg) {
 }
 
 function buildQrImageUrl(reg) {
-  if (reg.qr_ticket_url) return reg.qr_ticket_url;
+  // Always render the canonical JSON payload. Legacy qr_ticket_url values may
+  // contain an older /checkin/:uid URL and must not bypass token-bearing QR data.
   const payload = encodeURIComponent(buildQrPayload(reg));
   return `https://api.qrserver.com/v1/create-qr-code/?size=330x330&data=${payload}`;
 }

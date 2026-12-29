@@ -15,6 +15,8 @@ Cloudflare Worker for approved-ticket email delivery and QR check-in.
 - `POST /api/admin/resend-pending` — manual retry, requires `x-admin-key`.
 - Scheduled retry — daily at 01:00 UTC.
 
+Ticket QR images are generated inside the Worker and attached inline to the email; the ticket token is not sent to a third-party QR image service. Email delivery is marked complete only when Supabase returns exactly one updated registration row. If Resend accepts the email but that confirmation fails, the Worker reports `sent_status_unconfirmed`; its stable Resend idempotency key is intended to make a retry safer.
+
 Check-in validates the event and ticket token, then conditionally updates
 `checked_in=false` to `checked_in=true` and sets `checked_in_at`. Repeated
 or concurrent scans are rejected. Existing attendance rows are not reset.
@@ -28,6 +30,7 @@ npm install
 cp .dev.vars.example .dev.vars
 # Fill local secrets in .dev.vars; never commit it.
 npm run check
+npm test
 npm run dev
 ```
 
@@ -63,3 +66,7 @@ sent per event and UID to reduce duplicate sends when the database update fails.
 Deployment is intentionally not performed here. The deploying owner should
 configure Worker variables/secrets and the Supabase webhook in their own
 accounts, then run a controlled smoke test before enabling production traffic.
+
+## Automated tests
+
+Run `npm test` from this directory. Tests use mocked Supabase and Resend HTTP responses; they do not connect to production services or send real attendee email. They cover successful, invalid, wrong-event, duplicate and simultaneous check-ins, webhook authentication, Resend failure/rate limiting, email-status confirmation, and local QR attachment generation.

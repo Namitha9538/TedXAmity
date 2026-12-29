@@ -45,7 +45,7 @@ function setupFetch({ row = registration(), resendStatus = 200, emailPatchRows =
       if (init.method === "PATCH" && url.pathname.endsWith("/registrations")) {
         if (url.searchParams.has("checked_in")) {
           const shouldUpdate = row.checked_in === false &&
-            url.searchParams.get("ticket_token") === row.ticket_token;
+            url.searchParams.get("ticket_token") === `eq.${row.ticket_token}`;
           if (!shouldUpdate) return response([]);
           row.checked_in = true;
           row.checked_in_at = "2026-12-29T00:00:00.000Z";

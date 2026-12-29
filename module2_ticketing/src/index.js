@@ -1,3 +1,5 @@
+import qrcode from "qrcode-generator";
+
 /**
  * TEDxAmityUniversityBengaluru — Module 2 Cloudflare Worker
  * Routes:
@@ -46,14 +48,25 @@ function buildQrPayload(reg) {
   });
 }
 
-function buildQrImageUrl(reg) {
-  // Always render the canonical JSON payload. Legacy qr_ticket_url values may
-  // contain an older /checkin/:uid URL and must not bypass token-bearing QR data.
-  const payload = encodeURIComponent(buildQrPayload(reg));
-  return `https://api.qrserver.com/v1/create-qr-code/?size=330x330&data=${payload}`;
+function buildQrAttachment(reg) {
+  // Generate the QR image inside this Worker. The ticket token never appears
+  // in a third-party image-service URL or request.
+  const qr = qrcode(0, "M");
+  qr.addData(buildQrPayload(reg));
+  qr.make();
+  const dataUrl = qr.createDataURL(6, 4);
+  const separator = dataUrl.indexOf(",");
+  if (separator < 0 || !dataUrl.startsWith("data:image/gif;base64,")) {
+    throw new Error("QR image generation failed");
+  }
+  return {
+    filename: `ticket-${reg.uid}.gif`,
+    content: dataUrl.slice(separator + 1),
+    content_id: "ticket-qr",
+  };
 }
 
-function buildTicketHtml(reg, qrImageUrl) {
+function buildTicketHtml(reg) {
   const name = escapeHtml(reg.name || "Attendee");
   const uid = escapeHtml(reg.uid);
   const seatLabel = escapeHtml(reg.seat_number || "ALLOTTED");
@@ -63,7 +76,7 @@ function buildTicketHtml(reg, qrImageUrl) {
       <p>Hi <strong>${name}</strong>,</p>
       <p>Your registration is confirmed! Show this QR code at the entry gate.</p>
       <div style="text-align:center;background:#141414;padding:20px;border-radius:10px;margin:20px 0;">
-        <img src="${escapeHtml(qrImageUrl)}" alt="TEDx QR Ticket" width="240" height="240" style="border-radius:8px;background:#fff;padding:8px;" />
+        <img src="cid:ticket-qr" alt="TEDx QR Ticket" width="240" height="240" style="border-radius:8px;background:#fff;padding:8px;" />
         <p style="font-family:monospace;color:#e62b1e;font-size:16px;margin:12px 0 4px;">${uid}</p>
         <p style="color:#a3a3a3;font-size:13px;margin:0;">Seat Status: ${seatLabel}</p>
       </div>
@@ -169,6 +182,17 @@ async function sendSingleTicket(env, reg) {
     return { uid: reg.uid, status: "failed_ticket_token" };
   }
 
+  let qrAttachment;
+  try {
+    qrAttachment = buildQrAttachment(reg);
+  } catch (error) {
+    console.error("Local QR generation failed", {
+      uid: reg.uid,
+      message: error instanceof Error ? error.message : "Unknown error",
+    });
+    return { uid: reg.uid, status: "failed_qr_generation" };
+  }
+
   let resendResp;
   try {
     resendResp = await fetch("https://api.resend.com/emails", {
@@ -182,7 +206,8 @@ async function sendSingleTicket(env, reg) {
         from: env.RESEND_FROM_EMAIL || "onboarding@resend.dev",
         to: [reg.email],
         subject: `Your TEDxAmityUniversityBengaluru Ticket — ${reg.uid}`,
-        html: buildTicketHtml(reg, buildQrImageUrl(reg)),
+        html: buildTicketHtml(reg),
+        attachments: [qrAttachment],
       }),
     });
   } catch (error) {
@@ -215,6 +240,7 @@ async function sendSingleTicket(env, reg) {
       `registrations?uid=eq.${encodeURIComponent(reg.uid)}&event_id=eq.${encodeURIComponent(env.EVENT_ID)}&email_sent=eq.false`,
       {
         method: "PATCH",
+        headers: { Prefer: "return=representation" },
         body: JSON.stringify({
           email_sent: true,
           email_sent_at: new Date().toISOString(),
@@ -238,7 +264,27 @@ async function sendSingleTicket(env, reg) {
     return { uid: reg.uid, status: "sent_patch_failed" };
   }
 
-  console.log("Ticket email sent and Supabase status updated", { uid: reg.uid });
+  let updatedRows;
+  try {
+    updatedRows = await patchResp.json();
+  } catch (error) {
+    console.error("Supabase email status PATCH returned invalid JSON", {
+      uid: reg.uid,
+      message: error instanceof Error ? error.message : "Unknown error",
+    });
+    return { uid: reg.uid, status: "sent_status_unconfirmed" };
+  }
+
+  if (!Array.isArray(updatedRows) || updatedRows.length !== 1 ||
+      updatedRows[0]?.uid !== reg.uid || updatedRows[0]?.email_sent !== true) {
+    console.error("Supabase email status update was not confirmed", {
+      uid: reg.uid,
+      updated_rows: Array.isArray(updatedRows) ? updatedRows.length : null,
+    });
+    return { uid: reg.uid, status: "sent_status_unconfirmed" };
+  }
+
+  console.log("Ticket email sent and Supabase status update confirmed", { uid: reg.uid });
   return { uid: reg.uid, status: "sent" };
 }
 

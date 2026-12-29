@@ -87,6 +87,53 @@ async function supabaseFetch(env, path, options = {}) {
   });
 }
 
+async function ensureTicketToken(env, reg) {
+  if (typeof reg.ticket_token === "string" && reg.ticket_token.length >= 32) {
+    return reg.ticket_token;
+  }
+
+  // Generate once with a conditional UPDATE. Concurrent webhook deliveries
+  // race safely: only one can fill a NULL token; the others read the winner.
+  const generated = crypto.randomUUID() + crypto.randomUUID().replace(/-/g, "");
+  const path = `registrations?uid=eq.${encodeURIComponent(reg.uid)}&event_id=eq.${encodeURIComponent(env.EVENT_ID)}&ticket_token=is.null&select=ticket_token`;
+  const response = await supabaseFetch(env, path, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ ticket_token: generated }),
+  });
+
+  if (!response.ok) {
+    console.error("Supabase ticket-token PATCH failed", {
+      uid: reg.uid,
+      http_status: response.status,
+      response: (await response.text()).slice(0, 1000),
+    });
+    return null;
+  }
+
+  const updated = await response.json();
+  if (updated.length && updated[0].ticket_token) {
+    reg.ticket_token = updated[0].ticket_token;
+    return reg.ticket_token;
+  }
+
+  // Another concurrent request may have generated the token first.
+  const lookup = await supabaseFetch(
+    env,
+    `registrations?uid=eq.${encodeURIComponent(reg.uid)}&event_id=eq.${encodeURIComponent(env.EVENT_ID)}&select=ticket_token`
+  );
+  if (!lookup.ok) {
+    console.error("Supabase ticket-token lookup failed", {
+      uid: reg.uid,
+      http_status: lookup.status,
+    });
+    return null;
+  }
+  const rows = await lookup.json();
+  reg.ticket_token = rows[0]?.ticket_token || null;
+  return reg.ticket_token;
+}
+
 async function sendSingleTicket(env, reg) {
   if (!reg.email || !reg.uid) {
     console.log("Ticket email skipped: missing email or UID", { uid: reg.uid || null });
@@ -106,6 +153,21 @@ async function sendSingleTicket(env, reg) {
     return { uid: reg.uid, status: "failed_configuration" };
   }
 
+  let ticketToken;
+  try {
+    ticketToken = await ensureTicketToken(env, reg);
+  } catch (error) {
+    console.error("Ticket token generation failed", {
+      uid: reg.uid,
+      message: error instanceof Error ? error.message : "Unknown error",
+    });
+    return { uid: reg.uid, status: "failed_ticket_token" };
+  }
+  if (!ticketToken) {
+    console.error("Ticket email skipped: no persisted ticket token", { uid: reg.uid });
+    return { uid: reg.uid, status: "failed_ticket_token" };
+  }
+
   let resendResp;
   try {
     resendResp = await fetch("https://api.resend.com/emails", {
@@ -113,6 +175,7 @@ async function sendSingleTicket(env, reg) {
       headers: {
         Authorization: `Bearer ${env.RESEND_API_KEY}`,
         "Content-Type": "application/json",
+        "Idempotency-Key": `ticket-email/${env.EVENT_ID}/${reg.uid}`,
       },
       body: JSON.stringify({
         from: env.RESEND_FROM_EMAIL || "onboarding@resend.dev",
@@ -287,7 +350,7 @@ export default {
       try {
         getRes = await supabaseFetch(
           env,
-          `registrations?uid=eq.${encodeURIComponent(uid)}&event_id=eq.${encodeURIComponent(env.EVENT_ID)}&select=uid,name,seat_number,checked_in`
+          `registrations?uid=eq.${encodeURIComponent(uid)}&event_id=eq.${encodeURIComponent(env.EVENT_ID)}&select=uid,name,seat_number,checked_in,ticket_token,checked_in_at`
         );
       } catch (error) {
         console.error("Supabase check-in lookup failed", {
@@ -308,6 +371,15 @@ export default {
 
       const rows = await getRes.json();
       if (!rows.length) return jsonResponse({ error: "Ticket not found", uid }, 404);
+
+      const suppliedToken = url.searchParams.get("token");
+      if (!suppliedToken || !rows[0].ticket_token ||
+          suppliedToken.length !== rows[0].ticket_token.length ||
+          suppliedToken !== rows[0].ticket_token) {
+        console.error("Check-in token validation failed", { uid });
+        return jsonResponse({ error: "Invalid ticket token" }, 401);
+      }
+
       if (rows[0].checked_in === true) {
         return jsonResponse({ error: "Ticket already checked in", uid }, 409);
       }
@@ -316,7 +388,7 @@ export default {
       try {
         patchRes = await supabaseFetch(
           env,
-          `registrations?uid=eq.${encodeURIComponent(uid)}&event_id=eq.${encodeURIComponent(env.EVENT_ID)}&checked_in=eq.false`,
+          `registrations?uid=eq.${encodeURIComponent(uid)}&event_id=eq.${encodeURIComponent(env.EVENT_ID)}&ticket_token=eq.${encodeURIComponent(suppliedToken)}&checked_in=eq.false`,
           {
             method: "PATCH",
             headers: { Prefer: "return=representation" },

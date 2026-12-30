@@ -1,0 +1,11 @@
+name = "tedxamity-module2-ticketing"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+EVENT_ID = "537f4fae-882f-4d94-b0a9-9626bd40b047"
+# Set RESEND_FROM_EMAIL to a sender verified in the deploying Resend account.
+# Do not put API keys or webhook/admin secrets in this file.
+
+[triggers]
+crons = ["0 1 * * *"]
